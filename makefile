@@ -114,7 +114,7 @@ x-check:
 	print(f'OK: 投稿可能です（残り {280 - weight} 文字）') if weight <= 280 else print(f'NG: {weight - 280} オーバーしています')"
 
 
-# 話者分離 → 口パクの開き具合 → 動画の書き出し（出力は video/、git 管理外）
+# 話者分離 → 口パクの開き具合 → 動画とサムネイルの書き出し（出力は video/、git 管理外）
 .PHONY: video
 video:
 	$(eval NUM := $(shell printf "%04d" $(EP)))

@@ -2,7 +2,8 @@
 // @napi-rs/canvas, one frame per tick, and the frames are piped into ffmpeg.
 // usage: node render.mjs page.html levels.json audio.mp3 out.mp4 "title" [seconds]
 // The overlay shows the audio's current chapter name, or the title when it has none.
-import { readFileSync } from 'node:fs';
+// The frame at 1:00 is also saved as the YouTube thumbnail (out.jpg) with the title set large.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createCanvas, GlobalFonts, ImageData } from '@napi-rs/canvas';
 
@@ -36,9 +37,19 @@ const code = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script
 new Function(...Object.keys(ctx), code)(...Object.values(ctx));
 
 const total = Math.min(frames.length, limit ? Math.round(limit * fps) : Infinity);
+const thumbAt = Math.min(total - 1, 60 * fps);
+let thumbnail = '';
 RENDER.input = now => {
   const i = Math.min(frames.length - 1, Math.round(now / 1000 * fps));
-  return { levels: frames[i], progress: now / 1000 / duration, chapter: chapterAt(now / 1000) };
+  return { levels: frames[i], progress: now / 1000 / duration, chapter: chapterAt(now / 1000), thumbnail };
+};
+const saveThumbnail = now => {
+  thumbnail = title.replace(/^(\d+)\.\s*/, '#$1 ');
+  RENDER.frame(now);
+  thumbnail = '';
+  const out = createCanvas(1920, 1080);
+  out.getContext('2d').drawImage(stage, -3, 0);
+  writeFileSync(outPath.replace(/\.mp4$/, '') + '.jpg', out.encodeSync('jpeg', 92));
 };
 
 const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', '-',
@@ -50,9 +61,10 @@ for (let i = 0; i < total; i++) {
   RENDER.frame(i * 1000 / fps);
   const ok = ff.stdin.write(Buffer.from(sc.getImageData(0, 0, W, H).data.buffer));
   if (!ok) await new Promise(r => ff.stdin.once('drain', r));
+  if (i === thumbAt) saveThumbnail(i * 1000 / fps);
   if (i % (fps * 60) === 0) process.stderr.write(`\r${Math.round(i / fps)}s / ${Math.round(total / fps)}s`);
 }
 ff.stdin.end();
 await new Promise(r => ff.on('close', r));
-process.stderr.write(`\ndone in ${((Date.now() - started) / 1000).toFixed(0)}s → ${outPath}\n`);
+process.stderr.write(`\ndone in ${((Date.now() - started) / 1000).toFixed(0)}s → ${outPath} (+ thumbnail .jpg)\n`);
 process.exit(0);   // skip native finalizers, which crash @napi-rs/canvas on exit under Node 24
