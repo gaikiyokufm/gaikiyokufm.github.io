@@ -43,7 +43,7 @@ make algolia
 # Twitter投稿コンテンツを生成
 make twitter
 
-# 口パク付きドット絵動画とサムネイル（YouTube用）を video/ に書き出し
+# 口パク付きドット絵動画・サムネイル・概要欄（YouTube用）を video/ に書き出し
 make video EP=1
 ```
 
