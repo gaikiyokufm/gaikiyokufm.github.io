@@ -1,10 +1,13 @@
-"""カット案 (placed79.json 形式) から .logicx を直接作る。
-Logic が書いたお手本 ref.logicx（template + 小さな AAF を読み込み、トラック1・2へ移して保存したもの）を土台にし、
-音声ファイル登録 (AuFl)・リージョン定義 (AuRg)・アレンジの配置 (EvSq) だけを差し替える。
+"""カット案 (placed.json) から .logicx を直接作る。
+土台は同じフォルダの base.logicx（template に小さな AAF を読み込んでトラック1・2へ移し、Logic で保存したお手本から作った
+最小のプロジェクト。音声なし）。音声ファイル登録 (AuFl)・リージョン定義 (AuRg)・アレンジの配置 (EvSq) だけを差し替える。
+template のプラグインやミキサーの設定が変わったら、base.logicx も作り直す（README）。
 
-使い方: python3 genlogic.py placed.json OUT.logicx --hide 79_hide.wav --hoshi 79_hoshi.wav
+使い方: python3 genlogic.py N            -> audio/material/{N}_edit.logicx（あれば {N}_edit2, 3, ...）
+        python3 genlogic.py N --out X.logicx --placed other.json
 """
 import sys, os, struct, shutil, subprocess, json, uuid, random, argparse, plistlib
+from common import MAT, TRACKS, src, work
 
 SR = 48000
 COLORS = [('【要確認】', 0x49), ('【話題】', 0x50)]   # 赤, 緑 (0x10 = 色なし)
@@ -13,12 +16,16 @@ TRACK = {'hide': 1, 'hoshi': 2}
 GRP = {'hide': 0, 'hoshi': 4}
 
 ap = argparse.ArgumentParser()
-ap.add_argument('placed'); ap.add_argument('out')
-ap.add_argument('--ref', default='/Users/shidetake/git/gaikiyokufm.github.io/audio/material/ref.logicx')
-ap.add_argument('--hide', required=True); ap.add_argument('--hoshi', required=True)
+ap.add_argument('n'); ap.add_argument('--out'); ap.add_argument('--placed')
+ap.add_argument('--ref', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'base.logicx'))
 ap.add_argument('--pad-silence', type=float, default=2.0, help='音声の末尾に足す無音（秒）')
 a = ap.parse_args()
-WAV = {'hide': a.hide, 'hoshi': a.hoshi}
+a.placed = a.placed or work(a.n, 'placed.json')
+if not a.out:
+    k = 1
+    while os.path.exists(os.path.join(MAT, f"{a.n}_edit{'' if k == 1 else k}.logicx")): k += 1
+    a.out = os.path.join(MAT, f"{a.n}_edit{'' if k == 1 else k}.logicx")
+WAV = {t: src(a.n, t) for t in TRACKS}
 
 def chunks(d):
     o = 0x18; out = []
@@ -169,4 +176,7 @@ mp = os.path.join(alt, 'MetaData.plist'); md = plistlib.load(open(mp, 'rb'))
 md['AudioFiles'] = [f"Audio Files/{os.path.basename(WAV[t])}" for t in ('hide', 'hoshi')]
 md['UnusedAudioFiles'] = []
 plistlib.dump(md, open(mp, 'wb'))
+ip = os.path.join(a.out, 'Resources/ProjectInformation.plist'); info = plistlib.load(open(ip, 'rb'))
+info['VariantNames'] = {'0': os.path.splitext(os.path.basename(a.out.rstrip('/')))[0]}
+plistlib.dump(info, open(ip, 'wb'))
 print('wrote', a.out, len(blob), 'bytes;', {t: len(out_rg[t]) for t in out_rg}, 'regions;', len(events), 'events')

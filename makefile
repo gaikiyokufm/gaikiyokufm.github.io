@@ -21,6 +21,9 @@ help:
 	@echo "make x-check                             : check x post character count"
 	@echo "make algolia                             : create algolia index"
 	@echo "make video EP=1                          : render lip-synced pixel-art video for YouTube"
+	@echo "make cut-prep EP=80                      : sync, transcribe and split raw recordings for the cut (slow)"
+	@echo "make cut EP=80                           : build the cut and write audio/material/80_edit.logicx"
+	@echo "make cut-diff EP=80                      : compare the cut with the finished audio/material/80.logicx"
 
 post:
 	$(eval TODAY := $(shell date +%Y-%m-%d))
@@ -127,3 +130,14 @@ video:
 	python3 scripts/video/levels.py $(AUDIO) video/gaikiyokufm-$(NUM).speakers.json video/gaikiyokufm-$(NUM).levels.json
 	node scripts/video/render.mjs scripts/video/stage.html video/gaikiyokufm-$(NUM).levels.json $(AUDIO) video/gaikiyokufm-$(NUM).mp4 "$(TITLE)"
 	python3 scripts/video/description.py $(POST) $(AUDIO) video/gaikiyokufm-$(NUM).txt
+
+# カット編集の下ごしらえ（scripts/logic/README.md）。作業データは audio/material/$(EP)_cut/
+.PHONY: cut-prep cut cut-diff
+cut-prep:
+	cd scripts/logic && python3 sync.py $(EP) && python3 transcribe.py $(EP) && python3 units.py $(EP)
+
+cut:
+	cd scripts/logic && python3 build.py $(EP) && python3 genlogic.py $(EP)
+
+cut-diff:
+	cd scripts/logic && python3 diff.py $(EP) ../../audio/material/$(EP).logicx
