@@ -89,7 +89,7 @@ T = int(max(u['t1'] for u in U) + 60) * 100; TLV = {t: np.zeros(T, bool) for t i
 def lead(u): return u.get('lead', 0)  # リージョンの頭から声の頭まで（units.py が頭を伸ばした分）
 G = 1.0 - 0.05 - cand[0]['t0'] - lead(cand[0])          # 最初の声が 1秒に来るように
 last_end = -1e9; own_end = {t: -1e9 for t in TRACKS}; own_prev_t1 = {t: None for t in TRACKS}
-placed = []; prev_t1_all = None
+placed = []; prev_t1_all = None; last_own = {t: None for t in TRACKS}; push = None
 def voiced(u): return ACT[u['trk']][int(round(u['t0']*100)):int(round(u['t1']*100))]
 for u in cand:   # 位置は声の頭で決め、リージョンはその lead 前から置く
     nat = u['t0'] + lead(u) + G
@@ -101,7 +101,14 @@ for u in cand:   # 位置は声の頭で決め、リージョンはその lead �
         elif s >= 1.2: tgt = 0.85
         else: tgt = s
         G -= s - tgt; nat = u['t0'] + lead(u) + G
+    if push and u['t0'] < push[1]: nat += push[0]
     pos = nat
+    # 元の録音で前の発言がすべて終わってから話し始めた（順番に話した）なら、前の発言が後ろへずれていても、その後に置く
+    # （ずらした発言に次の発言が食い込み、順番が入れ替わるのを防ぐ）
+    if placed and u['t0'] + lead(u) >= prev_t1_all:
+        pos = max(pos, last_end + min(u['t0'] + lead(u) - prev_t1_all, 0.3))
+        # 後ろに回した分は、この発言の途中に始まった相手の発言にも引き継ぐ（ほぼ同時に話し始めた相手と順番が入れ替わらないように）
+        if pos > nat: push = (pos - nat, u['t1'])
     if own_prev_t1[u['trk']] is not None:
         pos = max(pos, own_end[u['trk']] + min(max(0, u['t0'] + lead(u) - own_prev_t1[u['trk']]), 0.3), own_end[u['trk']] + lead(u))
     pos -= lead(u)
@@ -113,14 +120,28 @@ for u in cand:   # 位置は声の頭で決め、リージョンはその lead �
             log['重なった雑音削除'] += 1; dropped.append((u, '雑音')); continue
         if is_aiz(u) and u['id'] not in KEEP:
             log['重なったあいづち削除'] += 1; dropped.append((u, '重なり')); continue
+        # 相手のリージョンが、こちらの切れ目なく続く発言の途中に割り込んでいるなら、相手の方を後ろへ回す
+        # （80話: 星「お|めでとうございます」の間に hide「ありがとうございます」が入り、こちらをずらすと ありがとう→おめでとう になった）
+        pr = last_own[u['trk']]; w = last_own[OTHER[u['trk']]]
+        if (pr and w and u['t0'] - pr['t1'] < 0.3 and pr['t0'] < w['t0'] < u['t0'] + 0.3 and w['t1'] - w['t0'] <= 3.0
+                and w['id'] not in KEEP):
+            wv = voiced(w); wi = int(round(w['pos']*100)); o[wi:wi+len(wv)] &= ~wv
+            if ov(pos) == 0:
+                np_ = pos + (u['t1'] - u['t0']) + 0.08; wi = int(round(np_*100)); o[wi:wi+len(wv)] |= wv
+                w['shifted'] = round(w.get('shifted', 0) + np_ - w['pos'], 2); w['pos'] = np_
+                own_end[w['trk']] = np_ + (w['t1'] - w['t0']); last_end = max(last_end, own_end[w['trk']])
+                log['割り込んだ相手を後ろへ回した'] += 1
+            else:
+                o[wi:wi+len(wv)] |= wv
+    if ov(pos) >= 15:
         p = pos; ok = False
         while p < pos + SHIFT_MAX:
             p += 0.05
             if ov(p) == 0: ok = True; break
-        if ok: log['重なりを後ろにずらした'] += 1; pos = p + 0.08
+        if ok: log['重なりを後ろにずらした'] += 1; u['shifted'] = round(p + 0.08 - pos, 2); pos = p + 0.08
         else: log['重なり残す(要確認)'] += 1; u['name'] = '【要確認】声が重なる'
     i = int(round(pos*100)); TLV[u['trk']][i:i+L] |= v
-    placed.append(dict(u, pos=pos))
+    placed.append(dict(u, pos=pos)); last_own[u['trk']] = placed[-1]
     own_end[u['trk']] = pos + (u['t1'] - u['t0']); own_prev_t1[u['trk']] = u['t1']
     last_end = max(last_end, pos + (u['t1'] - u['t0'])); prev_t1_all = u['t1'] if prev_t1_all is None else max(prev_t1_all, u['t1'])
 
@@ -136,6 +157,9 @@ for a, b, why, *trk in D.get('check', []):
     c = [u for u in placed if u['t1'] > a and u['t0'] + lead(u) < b and (not trk or u['trk'] == trk[0])]
     if c: c[0]['name'] = f"【要確認】{why}"
     else: print('check に当たるリージョンがない:', a, b, why)
+
+for u in placed:   # ずらしたリージョン（genlogic.py が色を付ける）
+    if u.get('shifted') and not u.get('name'): u['name'] = f"【ずらし】+{u['shifted']:.1f}秒"
 
 def piece(u, x0, x1, keep_name):
     v = dict(u); v['pos'] = u['pos'] + (x0 - u['src0']); v['t0'] = u['t0'] + (x0 - u['src0']); v['t1'] = u['t1'] - (u['src1'] - x1)

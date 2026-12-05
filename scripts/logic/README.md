@@ -17,8 +17,8 @@
 ```sh
 make cut-prep EP=80   # 同期・文字起こし・区切り（30分ほどかかる）
 #  → Claude が {N}_cut/read.txt と hints.txt を読み、{N}_cut/decisions.json を書く
-make cut EP=80        # カット案を作り audio/material/80_edit.logicx を書き出す
-#  → ユーザーが Logic で仕上げ、80.logicx にリネーム
+make cut EP=80        # カット案を作り audio/material/80.logicx を書き出す
+#  → ユーザーが Logic で仕上げる
 make cut-diff EP=80   # 案と完成版を比べる（{N}_cut/diff.txt）。次の回の判断基準を直す材料
 ```
 
@@ -28,7 +28,7 @@ make cut-diff EP=80   # 案と完成版を比べる（{N}_cut/diff.txt）。次�
 | `transcribe.py N` | 両トラックを whisper large で単語の時刻つきで文字起こし | `tr/hide.json` `tr/hoshi.json` |
 | `units.py N` | 無音で区切ったユニットに mix 時刻と文字を付ける | `units.json` `read.txt` `hints.txt` `act.npz`、空の `decisions.json` |
 | `build.py N` | あいづち・雑音・息を消し、無音を詰め、重なりをずらし、大きい音を下げる | `placed.json` `dropped.json` `report.txt` |
-| `genlogic.py N` | `placed.json` から `.logicx` を直接作る | `audio/material/{N}_edit.logicx` |
+| `genlogic.py N` | `placed.json` から `.logicx` を直接作る。【要確認】赤、【話題】緑、ずらしたリージョンと音量を下げたリージョンにも色 | `audio/material/{N}.logicx` |
 | `aaf.py N` | 保険の AAF（色は付かない） | `audio/material/{N}_cut.aaf` |
 | `diff.py N 完成.logicx` | 案と完成版の違い | `final.json` `diff.txt` |
 | `extend.py` | 案を作り直したとき、ユーザーが編集中のファイルの複製に、伸びた端だけを足す | |

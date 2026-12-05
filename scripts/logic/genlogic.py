@@ -3,14 +3,16 @@
 最小のプロジェクト。音声なし）。音声ファイル登録 (AuFl)・リージョン定義 (AuRg)・アレンジの配置 (EvSq) だけを差し替える。
 template のプラグインやミキサーの設定が変わったら、base.logicx も作り直す（README）。
 
-使い方: python3 genlogic.py N            -> audio/material/{N}_edit.logicx（あれば {N}_edit2, 3, ...）
+使い方: python3 genlogic.py N            -> audio/material/{N}.logicx（ユーザーの他の回と同じ名前。あれば止まる）
         python3 genlogic.py N --out X.logicx --placed other.json
 """
 import sys, os, struct, shutil, subprocess, json, uuid, random, argparse, plistlib
 from common import MAT, TRACKS, src, work
 
 SR = 48000
-COLORS = [('【要確認】', 0x49), ('【話題】', 0x50)]   # 赤, 緑 (0x10 = 色なし)
+COLORS = [('【要確認】', 0x49), ('【話題】', 0x50)]   # 赤, 緑 (0x10 = 色なし)。名前で決まる色が優先
+SHIFTED = 0x54   # 重なりを避けてずらしたリージョン（placed の shifted）
+GAINED = 0x4c    # 音量を下げたリージョン（placed の gain）
 TL0 = 18.0          # Logic 内部位置での曲の頭（秒）
 TRACK = {'hide': 1, 'hoshi': 2}
 GRP = {'hide': 0, 'hoshi': 4}
@@ -21,10 +23,7 @@ ap.add_argument('--ref', default=os.path.join(os.path.dirname(os.path.abspath(__
 ap.add_argument('--pad-silence', type=float, default=2.0, help='音声の末尾に足す無音（秒）')
 a = ap.parse_args()
 a.placed = a.placed or work(a.n, 'placed.json')
-if not a.out:
-    k = 1
-    while os.path.exists(os.path.join(MAT, f"{a.n}_edit{'' if k == 1 else k}.logicx")): k += 1
-    a.out = os.path.join(MAT, f"{a.n}_edit{'' if k == 1 else k}.logicx")
+a.out = a.out or os.path.join(MAT, f"{a.n}.logicx")
 WAV = {t: src(a.n, t) for t in TRACKS}
 
 def chunks(d):
@@ -104,7 +103,7 @@ for t in ('hide', 'hoshi'):   # 同じ音源区間を2回使っていないか
     assert not bad, f'{t}: source overlap {bad[:5]}'
 # --- バンドルを作る。音声はプロジェクト内に複製（APFS のクローンなので容量はほぼ増えない）し、
 #     末尾に完全な無音を足す（冒頭を埋める無音リージョンの素材。元の録音ファイルは変えない）
-if os.path.exists(a.out): sys.exit(a.out + ' already exists')
+if os.path.exists(a.out): sys.exit(a.out + ' がもうある（ユーザーが編集中かもしれない）。--out で別の名前にする')
 shutil.copytree(a.ref, a.out, ignore=shutil.ignore_patterns('Project File Backups', 'Autosave', 'Undo Data.nosync', '*.wav'))
 alt = os.path.join(a.out, 'Alternatives/000')
 os.makedirs(os.path.join(alt, 'Undo Data.nosync'), exist_ok=True)
@@ -130,7 +129,8 @@ for t in ('hide', 'hoshi'):
     L = sorted([u for u in P if u['trk'] == t], key=lambda u: u['pos'])
     for k, u in enumerate(L, 1):
         nm = u.get('name') or f"{t}.{k:03d}"
-        col = next((c for p, c in COLORS if nm.startswith(p)), 0x10)
+        col = next((c for p, c in COLORS if nm.startswith(p)), SHIFTED if u.get('shifted') else GAINED if u.get('gain') else 0x10)
+        col = u.get('color', col)
         if u.get('silence'):
             assert u['dur'] <= a.pad_silence
             s0 = SIL[t]*SR; ln = u['dur']*SR

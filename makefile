@@ -22,7 +22,7 @@ help:
 	@echo "make algolia                             : create algolia index"
 	@echo "make video EP=1                          : render lip-synced pixel-art video for YouTube"
 	@echo "make cut-prep EP=80                      : sync, transcribe and split raw recordings for the cut (slow)"
-	@echo "make cut EP=80                           : build the cut and write audio/material/80_edit.logicx"
+	@echo "make cut EP=80                           : build the cut and write audio/material/80.logicx"
 	@echo "make cut-diff EP=80                      : compare the cut with the finished audio/material/80.logicx"
 
 post:
