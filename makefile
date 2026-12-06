@@ -13,7 +13,7 @@ help:
 	@echo "make split ARG=hoge.wav                  : split stereo to mono"
 	@echo "make level ARG=hoge.wav                  : normalize loudness with auphonic"
 	@echo "make mp3 ARG=hoge.wav                    : convert wav to mp3"
-	@echo "make whisper [MODEL=large|mlx|turbo]     : create transcript (most accurate: large, balanced: mlx [default], fastest: turbo)"
+	@echo "make whisper [MODEL=large|mlx|turbo]     : create transcript (most accurate: large [default], balanced: mlx, fastest: turbo)"
 	@echo "make metadata [AGENT=agy|claude]         : add metadata (chapters, title, summary) (default: agy)"
 	@echo "make post                                : create post for new mp3"
 	@echo "make local                               : local test"
@@ -78,7 +78,7 @@ algolia:
 	done
 	bundle exec jekyll algolia; ret=$$?; git checkout -- _posts; exit $$ret
 
-MODEL ?= mlx
+MODEL ?= large
 WHISPER_MLX_OPTS = --language Japanese --output-format json --initial-prompt "$$(cat whisper_prompt.txt)" --output-dir audio/transcript
 
 ifeq ($(MODEL),large)
