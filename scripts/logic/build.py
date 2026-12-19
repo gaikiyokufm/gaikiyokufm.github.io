@@ -4,7 +4,7 @@
 入力: {N}_cut/units.json, act.npz（units.py）, decisions.json（Claude が read.txt を読んで書く）
 出力: {N}_cut/placed.json   リージョンの並び（genlogic.py の入力）
       {N}_cut/dropped.json  消したユニットと理由
-      {N}_cut/report.txt    ユーザーに渡す報告（話題の頭、音量を下げた所、要確認）
+      {N}_cut/report.txt    ユーザーに渡す報告（話題の頭、音割れで下げた所、要確認）
 
 decisions.json（時刻は mix の秒、id は units.json の id）:
   show    [始まり, 終わり]   本編の範囲。終わりは「ありがとうございました」「お疲れ様です」まで含める
@@ -19,7 +19,7 @@ import re, json, collections
 import numpy as np
 from common import SR, TRACKS, OTHER, wav, src, work, ep, load, save, tc
 from breath import find as find_breath
-from loud import find as find_loud
+from loud import find_clip, rms as rms_db
 
 SHIFT_MAX = 3.0   # 重なりを避けるために後ろへずらす上限（秒）。79話でユーザーは 0.4〜2.6秒ずらしていた
 
@@ -181,30 +181,41 @@ for u in placed:
     if cur is not None: keep.append((cur, u['src1']))
     newp += [piece(u, x0, x1, j == 0) for j, (x0, x1) in enumerate(keep) if x1 - x0 >= 0.05]
 placed = newp
-# 笑い声などで極端に大きい所: 前後の谷で区切って、その部分のリージョンのゲインを下げる
-newp = []
+# 耳で分かるほど音が割れている所（元の録音で上限に張り付いた状態が 10ms 以上続く所）だけ、前後の谷で区切ってリージョンのゲインを下げる。
+# 声の大きさをそろえるのは後処理（Auphonic）でやるので、大きいだけの所は下げない（82話でユーザーの指示）。
+# 谷と下げる先は話者ごとの声の大きさから決める（録音レベルは回ごと・人ごとに違う）:
+# 谷 = 声のある 20ms の音量の中央値 -8dB、下げる先 = 95% 値
+LEVEL = {}
+for t in TRACKS:
+    r = np.concatenate([rms_db(X[t], u['src0'], u['src1']) for u in placed if u['trk'] == t and not u.get('silence')] or [np.zeros(0)])
+    v = r[r > -45]; LEVEL[t] = (float(np.median(v)), float(np.percentile(v, 95))) if len(v) else (-32.0, -23.0)
+log_level = {t: f"中央値 {LEVEL[t][0]:.1f} / 95% {LEVEL[t][1]:.1f}" for t in TRACKS}
+newp = []; minor_clips = []
 for u in placed:
-    bursts = find_loud(X[u['trk']], u['src0'], u['src1'], hot=-17)
+    med, p95 = LEVEL[u['trk']]
+    mn = []
+    bursts = find_clip(X[u['trk']], u['src0'], u['src1'], target=p95, dip=med - 8, minor=mn)
+    minor_clips += [(u['pos'] + t - u['src0'], u['trk'], ms, u['text']) for t, ms in mn]
     if not bursts: newp.append(u); continue
     if any(not b[3] for b in bursts):   # 谷が見つからない
         if u['src1'] - u['src0'] < 3.0:
             g = min(b[2] for b in bursts); v = dict(u, gain=g)
-            if not v.get('name'): v['name'] = f"【音量】{g}dB"
-            newp.append(v); log['大きい音(リージョンごと下げた)'] += 1
+            if not v.get('name'): v['name'] = f"【音割れ】{g}dB"
+            newp.append(v); log['音割れ(リージョンごと下げた)'] += 1
         else:
-            u['name'] = u.get('name') or '【要確認】大きい音'; newp.append(u); log['大きい音(谷がなく要確認)'] += 1
+            u['name'] = u.get('name') or '【要確認】音割れ'; newp.append(u); log['音割れ(谷がなく要確認)'] += 1
         continue
     cut = []; cur = u['src0']
     for s_, e_, g, ok, pk in bursts:
         s_ = max(s_, u['src0']); e_ = min(e_, u['src1'])
         if s_ - cur >= 0.05: cut.append((cur, s_, 0))
-        cut.append((s_, e_, g)); cur = e_; log['大きい音(区切って下げた)'] += 1
+        cut.append((s_, e_, g)); cur = e_; log['音割れ(区切って下げた)'] += 1
     if u['src1'] - cur >= 0.05: cut.append((cur, u['src1'], 0))
     for j, (x0, x1, g) in enumerate(cut):
         v = piece(u, x0, x1, j == 0)
         if g:
             v['gain'] = g
-            if not v.get('name'): v['name'] = f"【音量】{g}dB"
+            if not v.get('name'): v['name'] = f"【音割れ】{g}dB"
         newp.append(v)
 placed = newp
 # 冒頭の無音: 0秒から最初の声までを完全な無音のリージョンで埋める（書き出しで頭の1秒が消えないように）
@@ -216,13 +227,16 @@ if first['pos'] > 0.01:
 total = max(u['pos'] + u['src1'] - u['src0'] for u in placed if not u.get('silence'))
 with open(work(n, 'report.txt'), 'w') as f:
     f.write(f"本編 mix {tc(S0)}〜{tc(S1)} ({(S1 - S0)/60:.1f}分) -> 完成 {total/60:.1f}分\n")
+    f.write("普段の声の大きさ(dB): " + ", ".join(f"{t} {v}" for t, v in log_level.items()) + "\n")
     for k, v in log.items(): f.write(f"{k}: {v}\n")
     f.write("\n話題の頭:\n")
     for u in sorted(placed, key=lambda u: u['pos']):
         if u.get('name', '').startswith('【話題】'): f.write(f"  {tc(u['pos'])} {u['name']}\n")
-    f.write("\n音量を下げた所:\n")
+    f.write("\n音割れで下げた所:\n")
     for u in sorted(placed, key=lambda u: u['pos']):
         if u.get('gain'): f.write(f"  {tc(u['pos'])} {u['trk']} {u['gain']}dB 「{u['text'][:30]}」\n")
+    f.write("\n短い音割れ（10ms 未満。聞いても分からないので下げていない）:\n")
+    for p, t, ms, tx in sorted(minor_clips): f.write(f"  {tc(p)} {t} 最長 {ms:.1f}ms 「{tx[:30]}」\n")
     f.write("\n要確認:\n")
     for u in sorted(placed, key=lambda u: u['pos']):
         if u.get('name', '').startswith('【要確認】'): f.write(f"  {tc(u['pos'])} {u['trk']} {u['name']} 「{u['text'][:40]}」\n")

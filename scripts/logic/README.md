@@ -27,13 +27,13 @@ make cut-diff EP=80   # 案と完成版を比べる（{N}_cut/diff.txt）。次�
 | `sync.py N` | 星川さんの録音と mix のずれを区間ごとに測る（音飛びでずれが変わる） | `sync.txt` |
 | `transcribe.py N` | 両トラックを whisper large で単語の時刻つきで文字起こし | `tr/hide.json` `tr/hoshi.json` |
 | `units.py N` | 無音で区切ったユニットに mix 時刻と文字を付ける | `units.json` `read.txt` `hints.txt` `act.npz`、空の `decisions.json` |
-| `build.py N` | あいづち・雑音・息を消し、無音を詰め、重なりをずらし、大きい音を下げる | `placed.json` `dropped.json` `report.txt` |
-| `genlogic.py N` | `placed.json` から `.logicx` を直接作る。【要確認】赤、【話題】緑、ずらしたリージョンと音量を下げたリージョンにも色 | `audio/material/{N}.logicx` |
+| `build.py N` | あいづち・雑音・息を消し、無音を詰め、重なりをずらし、音が割れている所だけ下げる | `placed.json` `dropped.json` `report.txt` |
+| `genlogic.py N` | `placed.json` から `.logicx` を直接作る。【要確認】赤、【話題】緑、ずらしたリージョンと音割れで下げたリージョンにも色 | `audio/material/{N}.logicx` |
 | `aaf.py N` | 保険の AAF（色は付かない） | `audio/material/{N}_cut.aaf` |
 | `diff.py N 完成.logicx` | 案と完成版の違い | `final.json` `diff.txt` |
 | `extend.py` | 案を作り直したとき、ユーザーが編集中のファイルの複製に、伸びた端だけを足す | |
 
-`breath.py`（息・鼻すすりの検出）、`loud.py`（大きい音の検出）、`lagscan.py`、`logicread.py`（`.logicx` の読み書き）、`common.py` は部品。
+`breath.py`（息・鼻すすりの検出）、`loud.py`（音割れの検出）、`lagscan.py`、`logicread.py`（`.logicx` の読み書き）、`common.py` は部品。
 
 ## decisions.json
 

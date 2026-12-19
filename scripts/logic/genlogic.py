@@ -12,7 +12,7 @@ from common import MAT, TRACKS, src, work
 SR = 48000
 COLORS = [('【要確認】', 0x49), ('【話題】', 0x50)]   # 赤, 緑 (0x10 = 色なし)。名前で決まる色が優先
 SHIFTED = 0x54   # 重なりを避けてずらしたリージョン（placed の shifted）
-GAINED = 0x4c    # 音量を下げたリージョン（placed の gain）
+GAINED = 0x4c    # 音割れで音量を下げたリージョン（placed の gain）
 TL0 = 18.0          # Logic 内部位置での曲の頭（秒）
 TRACK = {'hide': 1, 'hoshi': 2}
 GRP = {'hide': 0, 'hoshi': 4}
