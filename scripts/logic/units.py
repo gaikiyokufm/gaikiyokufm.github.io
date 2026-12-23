@@ -96,6 +96,7 @@ act['hide'][:min(T, len(DB['hide']))] = DB['hide'][:T] > -42
 for u in units:
     if u['trk'] == 'hoshi':
         x = DB['hoshi'][int(u['src0']*100):int(u['src1']*100)] > -42; i = int(round(u['t0']*100))
+        if i < 0: x, i = x[-i:], 0  # mix の録音開始より前の声（星川さんが先に録り始めた回）
         act['hoshi'][i:i+len(x)] = x[:max(0, T - i)]
 np.savez(work(n, 'act.npz'), **act)
 
